@@ -1,0 +1,359 @@
+openapi: 3.1.2
+info:
+  title: Chirp API
+  version: "1.0.0"
+  description: API for searching places, hashtags, people and posts on Chirp platform
+servers:
+  - url: https://chirp.clerix.io
+components:
+  securitySchemes:
+    InitialQueryKey:
+      type: apiKey
+      in: query
+      name: t
+    TesterHeaderKey:
+      type: apiKey
+      in: header
+      name: x-tester
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          description: Error message
+        code:
+          type: integer
+          description: Error code
+    LookupRequest:
+      type: object
+      required:
+        - q
+      properties:
+        q:
+          type: string
+          description: Search text for lookup
+        type:
+          type: string
+          enum: [places, hashtags, people]
+          description: Type of entity to search for
+    LookupResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              name:
+                type: string
+              type:
+                type: string
+                enum: [place, hashtag, person]
+              location:
+                type: object
+                properties:
+                  lat:
+                    type: number
+                    format: float
+                  lng:
+                    type: number
+                    format: float
+        pagination:
+          type: object
+          properties:
+            cursor:
+              type: string
+            total:
+              type: integer
+        meta:
+          type: object
+          properties:
+            timestamp:
+              type: string
+              format: date-time
+    SearchRequest:
+      type: object
+      required:
+        - ids
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
+        filters:
+          type: object
+          properties:
+            date_range:
+              type: object
+              properties:
+                start:
+                  type: string
+                  format: date-time
+                end:
+                  type: string
+                  format: date-time
+            geo_bounds:
+              type: object
+              properties:
+                lat_min:
+                  type: number
+                  format: float
+                lat_max:
+                  type: number
+                  format: float
+                lng_min:
+                  type: number
+                  format: float
+                lng_max:
+                  type: number
+                  format: float
+            sort:
+              type: string
+              enum: [created_at, relevance]
+            limit:
+              type: integer
+              minimum: 1
+              maximum: 100
+    SearchResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              content:
+                type: string
+              author_id:
+                type: string
+              created_at:
+                type: string
+                format: date-time
+              location:
+                type: object
+                properties:
+                  lat:
+                    type: number
+                    format: float
+                  lng:
+                    type: number
+                    format: float
+        pagination:
+          type: object
+          properties:
+            cursor:
+              type: string
+            total:
+              type: integer
+        meta:
+          type: object
+          properties:
+            timestamp:
+              type: string
+              format: date-time
+    RateLimitError:
+      allOf:
+        - $ref: '#/components/schemas/Error'
+        - type: object
+          properties:
+            retry_after:
+              type: integer
+              description: Seconds to wait before retrying
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Unauthorized - invalid API key
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Forbidden - insufficient permissions
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    RateLimited:
+      description: Rate limit exceeded
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/RateLimitError'
+paths:
+  /lookup:
+    get:
+      summary: Find entities by search text
+      description: Search for places, hashtags, or people by name/text
+      operationId: lookupEntities
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Search query text
+        - name: type
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [places, hashtags, people]
+          description: Filter by entity type
+      security:
+        - InitialQueryKey: []
+      responses:
+        '200':
+          description: Successful lookup
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LookupResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+      x-rate-limit:
+        description: 20 lookups per second
+        requests: 20
+        window: second
+
+  /search:
+    get:
+      summary: Search posts using entity IDs
+      description: Find posts matching given IDs with various filters
+      operationId: searchPosts
+      parameters:
+        - name: ids
+          in: query
+          required: true
+          style: form
+          explode: false
+          schema:
+            type: array
+            items:
+              type: string
+          description: Comma-separated list of entity IDs to search for
+        - name: date_start
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+          description: Start date for posts
+        - name: date_end
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+          description: End date for posts
+        - name: lat_min
+          in: query
+          required: false
+          schema:
+            type: number
+            format: float
+          description: Minimum latitude
+        - name: lat_max
+          in: query
+          required: false
+          schema:
+            type: number
+            format: float
+          description: Maximum latitude
+        - name: lng_min
+          in: query
+          required: false
+          schema:
+            type: number
+            format: float
+          description: Minimum longitude
+        - name: lng_max
+          in: query
+          required: false
+          schema:
+            type: number
+            format: float
+          description: Maximum longitude
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [created_at, relevance]
+          description: Sort order
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+          description: Maximum number of results
+      security:
+        - TesterHeaderKey: []
+      responses:
+        '200':
+          description: Successful search
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+      x-rate-limit:
+        description: 5 searches per second
+        requests: 5
+        window: second
+
+  /search/posts:
+    get:
+      summary: Search posts using entity IDs with full filter support
+      description: Find posts matching given IDs with comprehensive filters
+      operationId: searchPostsFull
+      parameters:
+        - name: ids
+          in: query
+          required: true
+          style: form
+          explode: false
+          schema:
+            type: array
+            items:
+              type: string
+          description: Comma-separated list of entity IDs to search for
+      security:
+        - TesterHeaderKey: []
+      responses:
+        '200':
+          description: Successful search
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+      x-rate-limit:
+        description: 5 searches per second
+        requests: 5
+        window: second
